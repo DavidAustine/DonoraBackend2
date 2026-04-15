@@ -105,7 +105,11 @@ const handleRefresh = async (req, res, next) => {
       {
         UserInfo: {
           id: foundUser._id,
+          email: foundUser.email,
           role: foundUser.role,
+          firstname: foundUser.firstname,
+          surname: foundUser.surname,
+          bloodType: foundUser.bloodType,
         },
       },
       process.env.ACCESS_TOKEN_SECRET,
@@ -210,7 +214,18 @@ const handleRegister = async (req, res, next) => {
       maxAge: 24 * 60 * 60 * 1000,
     });
 
-    res.json({ accessToken, refreshToken });
+    res.json({
+      accessToken,
+      refreshToken,
+      user: {
+        id: newUser._id,
+        email: newUser.email,
+        role: newUser.role,
+        firstname: newUser.firstname,
+        surname: newUser.surname,
+        bloodType: newUser.bloodType,
+      },
+    });
   } catch (err) {
     next(err);
   }
