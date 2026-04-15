@@ -59,7 +59,18 @@ const handleLogin = async (req, res, next) => {
       maxAge: 24 * 60 * 60 * 1000,
     });
 
-    res.json({ accessToken, refreshToken });
+    res.json({
+      accessToken,
+      refreshToken,
+      user: {
+        id: foundUser._id,
+        email: foundUser.email,
+        role: foundUser.role,
+        firstname: foundUser.firstname,
+        surname: foundUser.surname,
+        bloodType: foundUser.bloodType,
+      },
+    });
   } catch (err) {
     next(err);
   }
