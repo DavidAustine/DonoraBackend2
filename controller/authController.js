@@ -123,9 +123,10 @@ const handleRefresh = async (req, res, next) => {
 };
 
 const handleRegister = async (req, res, next) => {
-  const { firstname, surname, email, password, role, age } = req.body;
+  const { firstname, surname, email, password, role, age, bloodType } =
+    req.body;
 
-  if (!firstname || !surname || !email || !password || !age) {
+  if (!firstname || !surname || !email || !password || !age || !bloodType) {
     return res
       .status(400)
       .json({ message: "Fullname, Email and password are required." });
@@ -151,6 +152,7 @@ const handleRegister = async (req, res, next) => {
       surname,
       role: userRole,
       age,
+      bloodType,
     });
 
     //to be worked on
