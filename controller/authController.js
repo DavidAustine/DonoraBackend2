@@ -309,6 +309,46 @@ const handleForgotPassword = async (req, res, next) => {
   }
 };
 
+const handleResetPassword = async (req, res, next) => {
+  const { email, otp, newPassword } = req.body;
+
+  if (!email || !otp || !newPassword) {
+    return res.status(400).json({ message: "All fields are required" });
+  }
+
+  try {
+    const user = await User.findOne({ email });
+    if (!user) return res.status(404).json({ message: "User not found" });
+
+    // Hash incoming OTP to compare
+    const hashedOTP = crypto.createHash("sha256").update(otp).digest("hex");
+
+    // Check OTP match
+    if (user.resetPasswordToken !== hashedOTP) {
+      return res.status(400).json({ message: "Invalid OTP" });
+    }
+
+    // Check expiry
+    if (user.resetPasswordExpires < Date.now()) {
+      return res.status(400).json({ message: "OTP expired" });
+    }
+
+    // Hash new password
+    const hashedPassword = await bcrypt.hash(newPassword, 10);
+    user.password = hashedPassword;
+
+    // Clear OTP fields
+    user.resetPasswordToken = undefined;
+    user.resetPasswordExpires = undefined;
+
+    await user.save();
+
+    res.json({ message: "Password reset successful" });
+  } catch (err) {
+    next(err);
+  }
+};
+
 module.exports = {
   handleLogin,
   handleRefresh,
@@ -316,4 +356,5 @@ module.exports = {
   handleLogOut,
   handleDeleteUser,
   handleForgotPassword,
+  handleResetPassword,
 };
