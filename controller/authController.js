@@ -76,47 +76,145 @@ const handleLogin = async (req, res, next) => {
   }
 };
 
-const handleRefresh = async (req, res, next) => {
-  const refreshToken = req.cookies?.jwt || req.body.refreshToken;
+const handleRegister = async (req, res, next) => {
+  const {
+    firstname,
+    surname,
+    email,
+    password,
+    role,
+    age,
+    bloodType,
+    name,
+    phone,
+    lng,
+    lat,
+  } = req.body;
 
-  if (!refreshToken) {
-    return res.status(401).json({ message: "No refresh token" });
+  if (!email || !password) {
+    return res
+      .status(400)
+      .json({ message: "Email and password are required." });
   }
 
+  const allowedRoles = ["patient", "donor", "bloodbank"];
+  const userRole = role || "user";
+
+  if (!allowedRoles.includes(userRole) && userRole !== "user") {
+    return res.status(403).json({ message: "Invalid role selection" });
+  }
+
+  // 🔒 ROLE VALIDATION BEFORE DB WRITE
+  if (userRole === "donor" || userRole === "patient") {
+    if (!firstname || !surname || !age || !bloodType) {
+      return res.status(400).json({
+        message: "Complete personal details required.",
+      });
+    }
+  }
+
+  if (userRole === "bloodbank") {
+    if (!name || !phone || !lng || !lat) {
+      return res.status(400).json({
+        message: "Blood bank name, phone and location required.",
+      });
+    }
+  }
+
+  const duplicate = await User.findOne({ email }).exec();
+  if (duplicate) return res.status(409).json({ message: "User exists" });
+
   try {
-    const decoded = jwt.verify(refreshToken, process.env.REFRESH_TOKEN_SECRET);
+    const hashedpwd = await bcrypt.hash(password, 10);
 
-    const foundUser = await User.findById(decoded.id);
+    // 👤 CREATE USER FIRST
+    const newUser = await User.create({
+      email,
+      password: hashedpwd,
+      firstname: userRole === "bloodbank" ? undefined : firstname,
+      surname: userRole === "bloodbank" ? undefined : surname,
+      role: userRole,
+      age: userRole === "bloodbank" ? undefined : age,
+      bloodType: userRole === "bloodbank" ? undefined : bloodType,
+    });
 
-    if (!foundUser) {
-      return res.status(403).json({ message: "Forbidden" });
+    // 🏥 BLOOD BANK CREATION
+    if (userRole === "bloodbank") {
+      const longitude = Number(lng);
+      const latitude = Number(lat);
+
+      if (isNaN(longitude) || isNaN(latitude)) {
+        await User.findByIdAndDelete(newUser._id);
+        return res.status(400).json({ message: "Invalid coordinates" });
+      }
+
+      const BloodBank = require("../model/BloodBank");
+
+      await BloodBank.create({
+        user: newUser._id,
+        name,
+        phone,
+        location: {
+          type: "Point",
+          coordinates: [longitude, latitude],
+        },
+      });
     }
 
-    const hashedToken = crypto
+    // 🩸 DONOR PROFILE
+    if (userRole === "donor") {
+      await DonorProfile.create({
+        user: newUser._id,
+        availabilityStatus: true,
+      });
+    }
+
+    // 🔐 TOKENS
+    const accessToken = jwt.sign(
+      {
+        UserInfo: {
+          email: newUser.email,
+          id: newUser._id,
+          role: newUser.role,
+        },
+      },
+      process.env.ACCESS_TOKEN_SECRET,
+      { expiresIn: process.env.ACCESS_TOKEN_EXPIRE || "15m" },
+    );
+
+    const refreshToken = jwt.sign(
+      { id: newUser._id },
+      process.env.REFRESH_TOKEN_SECRET,
+      { expiresIn: process.env.REFRESH_TOKEN_EXPIRE || "1d" },
+    );
+
+    const hashedRefreshToken = crypto
       .createHash("sha256")
       .update(refreshToken)
       .digest("hex");
 
-    if (foundUser.refreshToken !== hashedToken) {
-      return res.status(403).json({ message: "Invalid refresh token" });
-    }
+    newUser.refreshToken = hashedRefreshToken;
+    await newUser.save();
 
-    const newAccessToken = jwt.sign(
-      {
-        UserInfo: {
-          id: foundUser._id,
-          email: foundUser.email,
-          role: foundUser.role,
-          firstname: foundUser.firstname,
-          surname: foundUser.surname,
-          bloodType: foundUser.bloodType,
-        },
+    res.cookie("jwt", refreshToken, {
+      httpOnly: true,
+      secure: process.env.NODE_ENV === "production",
+      sameSite: "Strict",
+      maxAge: 24 * 60 * 60 * 1000,
+    });
+
+    return res.json({
+      accessToken,
+      refreshToken,
+      user: {
+        id: newUser._id,
+        email: newUser.email,
+        role: newUser.role,
+        firstname: newUser.firstname,
+        surname: newUser.surname,
+        bloodType: newUser.bloodType,
       },
-      process.env.ACCESS_TOKEN_SECRET,
-      { expiresIn: "15m" },
-    );
-
-    res.json({ accessToken: newAccessToken });
+    });
   } catch (err) {
     next(err);
   }
