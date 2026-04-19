@@ -126,10 +126,26 @@ const handleRegister = async (req, res, next) => {
   const { firstname, surname, email, password, role, age, bloodType } =
     req.body;
 
-  if (!firstname || !surname || !email || !password || !age || !bloodType) {
+  if (!email || !password) {
     return res
       .status(400)
-      .json({ message: "Fullname, Email and password are required." });
+      .json({ message: "Email and password are required." });
+  }
+
+  if (role === "donor" || role === "patient") {
+    if (!firstname || !surname || !age || !bloodType) {
+      return res
+        .status(400)
+        .json({ message: "Complete personal details required." });
+    }
+  }
+
+  if (role === "bloodbank") {
+    const { name, lng, lat } = req.body;
+
+    if (!name || !lng || !lat) {
+      return res.status(400).json({ message: "Blood bank details required." });
+    }
   }
 
   const allowedRoles = ["patient", "donor", "bloodbank"];

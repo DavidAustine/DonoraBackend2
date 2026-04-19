@@ -4,14 +4,25 @@ const userSchema = new mongoose.Schema(
   {
     firstname: {
       type: String,
-      required: true,
+      required: function () {
+        return this.role !== "bloodbank";
+      },
       trim: true,
     },
 
     surname: {
       type: String,
-      required: true,
+      required: function () {
+        return this.role !== "bloodbank";
+      },
       trim: true,
+    },
+
+    age: {
+      type: Date,
+      required: function () {
+        return this.role !== "bloodbank";
+      },
     },
 
     email: {
@@ -27,11 +38,6 @@ const userSchema = new mongoose.Schema(
       minlength: 6,
     },
 
-    age: {
-      type: Date,
-      required: true,
-    },
-
     role: {
       type: String,
       enum: ["patient", "donor", "bloodbank", "admin", "user"],
@@ -41,6 +47,9 @@ const userSchema = new mongoose.Schema(
     bloodType: {
       type: String,
       enum: ["A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-"],
+      required: function () {
+        return this.role === "donor" || this.role === "patient";
+      },
     },
 
     phone: String,
