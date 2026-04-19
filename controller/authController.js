@@ -384,4 +384,5 @@ module.exports = {
   handleDeleteUser,
   handleForgotPassword,
   handleResetPassword,
+  handleVerifyOTP,
 };
