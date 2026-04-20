@@ -108,7 +108,6 @@ const fulfillRequest = async (req, res, next) => {
 const acceptPatientRequest = async (req, res, next) => {
   try {
     const bloodBank = await BloodBank.findOne({ user: req.user.id });
-
     if (!bloodBank)
       return res.status(404).json({ message: "BloodBank profile not found" });
 
@@ -116,11 +115,13 @@ const acceptPatientRequest = async (req, res, next) => {
       {
         _id: req.params.id,
         status: "pending",
-        targetBloodBank: bloodBank._id,
+        // ← removed targetBloodBank filter
+        //    nearby requests don't have one pre-set
       },
       {
         status: "matched",
         acceptedBy: req.user.id,
+        targetBloodBank: bloodBank._id, // ← set it here instead
       },
       { new: true },
     );
@@ -128,7 +129,7 @@ const acceptPatientRequest = async (req, res, next) => {
     if (!request)
       return res
         .status(400)
-        .json({ message: "Request already processed or not yours" });
+        .json({ message: "Request already processed or not found" });
 
     const match = await Match.create({
       request: request._id,
@@ -136,10 +137,7 @@ const acceptPatientRequest = async (req, res, next) => {
       type: "bloodbank",
     });
 
-    res.json({
-      message: "Request accepted successfully",
-      matchId: match._id,
-    });
+    res.json({ message: "Request accepted successfully", matchId: match._id });
   } catch (err) {
     next(err);
   }
