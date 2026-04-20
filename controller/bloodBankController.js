@@ -1,158 +1,195 @@
-const BloodStock = require('../model/BloodStock')
-const BloodBank = require('../model/BloodBank')
-const PatientRequest = require('../model/PatientRequest')
-const Match = require('../model/Match')
-const { acceptRequest } = require('./donorController')
-
+const BloodStock = require("../model/BloodStock");
+const BloodBank = require("../model/BloodBank");
+const PatientRequest = require("../model/PatientRequest");
+const Match = require("../model/Match");
+const { acceptRequest } = require("./donorController");
 
 const updateStock = async (req, res, next) => {
-    try {
-        const { bloodType, units } = req.body // needs form 💔
+  try {
+    const { bloodType, units } = req.body; // needs form 💔
 
-        if (!bloodType || units === undefined) {
-            return res.status(400).json({ message: "Blood type and units required" })
-        }
-
-        // 🔥 Find bloodbank profile
-        const bloodBankProfile = await BloodBank.findOne({ user: req.user.id })
-
-        if (!bloodBankProfile) {
-            return res.status(404).json({ message: "BloodBank profile not found" })
-        }
-
-        let stock = await BloodStock.findOne({
-            bloodBank: bloodBankProfile._id,
-            bloodType
-        })
-
-        if (stock) {
-            stock.unitsAvailable = units
-            await stock.save()
-        } else {
-            stock = await BloodStock.create({
-                bloodBank: bloodBankProfile._id,
-                bloodType,
-                unitsAvailable: units
-            })
-        }
-
-        res.json(stock)
-
-    } catch (err) {
-        next(err)
+    if (!bloodType || units === undefined) {
+      return res.status(400).json({ message: "Blood type and units required" });
     }
-}
+
+    // 🔥 Find bloodbank profile
+    const bloodBankProfile = await BloodBank.findOne({ user: req.user.id });
+
+    if (!bloodBankProfile) {
+      return res.status(404).json({ message: "BloodBank profile not found" });
+    }
+
+    let stock = await BloodStock.findOne({
+      bloodBank: bloodBankProfile._id,
+      bloodType,
+    });
+
+    if (stock) {
+      stock.unitsAvailable = units;
+      await stock.save();
+    } else {
+      stock = await BloodStock.create({
+        bloodBank: bloodBankProfile._id,
+        bloodType,
+        unitsAvailable: units,
+      });
+    }
+
+    res.json(stock);
+  } catch (err) {
+    next(err);
+  }
+};
 
 // GET MY STOCK
 const getMyStock = async (req, res, next) => {
-    try {
+  try {
+    const bloodBankProfile = await BloodBank.findOne({ user: req.user.id });
 
-        const bloodBankProfile = await BloodBank.findOne({ user: req.user.id })
-
-        if (!bloodBankProfile) {
-            return res.status(404).json({ message: "BloodBank profile not found" })
-        }
-
-        const stock = await BloodStock.find({
-            bloodBank: bloodBankProfile._id
-        })
-
-        res.json(stock)
-
-    } catch (err) {
-        next(err)
+    if (!bloodBankProfile) {
+      return res.status(404).json({ message: "BloodBank profile not found" });
     }
-}
+
+    const stock = await BloodStock.find({
+      bloodBank: bloodBankProfile._id,
+    });
+
+    res.json(stock);
+  } catch (err) {
+    next(err);
+  }
+};
 
 // FULFILL REQUEST
 const fulfillRequest = async (req, res, next) => {
   try {
-    const bloodBank = await BloodBank.findOne({ user: req.user.id })
+    const bloodBank = await BloodBank.findOne({ user: req.user.id });
 
     if (!bloodBank)
-      return res.status(404).json({ message: "BloodBank profile not found" })
+      return res.status(404).json({ message: "BloodBank profile not found" });
 
     const match = await Match.findOne({
       request: req.params.id,
       type: "bloodbank",
       status: "active",
-      participants: req.user.id
-    })
+      participants: req.user.id,
+    });
 
     if (!match)
-      return res.status(400).json({ message: "Active match not found" })
+      return res.status(400).json({ message: "Active match not found" });
 
-    const request = await PatientRequest.findById(req.params.id)
+    const request = await PatientRequest.findById(req.params.id);
 
-    if (!request)
-      return res.sendStatus(404)
+    if (!request) return res.sendStatus(404);
 
     const stock = await BloodStock.findOne({
       bloodBank: bloodBank._id,
-      bloodType: request.requiredBloodType
-    })
+      bloodType: request.requiredBloodType,
+    });
 
     if (!stock || stock.unitsAvailable < request.unitsNeeded)
-      return res.status(400).json({ message: "Insufficient stock" })
+      return res.status(400).json({ message: "Insufficient stock" });
 
-    stock.unitsAvailable -= request.unitsNeeded
-    await stock.save()
+    stock.unitsAvailable -= request.unitsNeeded;
+    await stock.save();
 
-    match.status = "completed"
-    await match.save()
+    match.status = "completed";
+    await match.save();
 
-    request.status = "completed"
-    await request.save()
+    request.status = "completed";
+    await request.save();
 
-    res.json({ message: "Request fulfilled successfully" })
-
+    res.json({ message: "Request fulfilled successfully" });
   } catch (err) {
-    next(err)
+    next(err);
   }
-}
+};
 
 const acceptPatientRequest = async (req, res, next) => {
   try {
-    const bloodBank = await BloodBank.findOne({ user: req.user.id })
+    const bloodBank = await BloodBank.findOne({ user: req.user.id });
 
     if (!bloodBank)
-      return res.status(404).json({ message: "BloodBank profile not found" })
+      return res.status(404).json({ message: "BloodBank profile not found" });
 
     const request = await PatientRequest.findOneAndUpdate(
       {
         _id: req.params.id,
         status: "pending",
-        targetBloodBank: bloodBank._id
+        targetBloodBank: bloodBank._id,
       },
       {
         status: "matched",
-        acceptedBy: req.user.id
+        acceptedBy: req.user.id,
       },
-      { new: true }
-    )
+      { new: true },
+    );
 
     if (!request)
-      return res.status(400).json({ message: "Request already processed or not yours" })
+      return res
+        .status(400)
+        .json({ message: "Request already processed or not yours" });
 
     const match = await Match.create({
       request: request._id,
       participants: [request.patient, req.user.id],
-      type: "bloodbank"
-    })
+      type: "bloodbank",
+    });
 
     res.json({
       message: "Request accepted successfully",
-      matchId: match._id
-    })
-
+      matchId: match._id,
+    });
   } catch (err) {
-    next(err)
+    next(err);
   }
-}
+};
+
+// ================= GET MY BLOOD BANK =================
+const getMyBloodBank = async (req, res, next) => {
+  try {
+    const bloodBank = await BloodBank.findOne({ user: req.user.id });
+
+    if (!bloodBank) {
+      return res.status(404).json({ message: "Blood bank not found" });
+    }
+
+    res.json(bloodBank);
+  } catch (err) {
+    next(err);
+  }
+};
+
+// ================= UPDATE MY BLOOD BANK =================
+const updateMyBloodBank = async (req, res, next) => {
+  try {
+    const { name, phone } = req.body;
+
+    const updates = {};
+    if (name) updates.name = name;
+    if (phone) updates.phone = phone;
+
+    const updated = await BloodBank.findOneAndUpdate(
+      { user: req.user.id },
+      { $set: updates },
+      { new: true, runValidators: true },
+    );
+
+    if (!updated) {
+      return res.status(404).json({ message: "Blood bank not found" });
+    }
+
+    res.json(updated);
+  } catch (err) {
+    next(err);
+  }
+};
 
 module.exports = {
-    updateStock,
-    getMyStock,
-    fulfillRequest,
-    acceptPatientRequest
-}
+  updateStock,
+  getMyStock,
+  fulfillRequest,
+  acceptPatientRequest,
+  getMyBloodBank,
+  updateMyBloodBank,
+};
