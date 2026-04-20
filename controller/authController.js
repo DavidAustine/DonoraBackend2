@@ -363,6 +363,52 @@ const handleVerifyOTP = async (req, res, next) => {
   }
 };
 
+const handleRefresh = async (req, res, next) => {
+  const refreshToken = req.cookies?.jwt || req.body.refreshToken;
+
+  if (!refreshToken) {
+    return res.status(401).json({ message: "No refresh token" });
+  }
+
+  try {
+    const decoded = jwt.verify(refreshToken, process.env.REFRESH_TOKEN_SECRET);
+
+    const foundUser = await User.findById(decoded.id);
+
+    if (!foundUser) {
+      return res.status(403).json({ message: "Forbidden" });
+    }
+
+    const hashedToken = crypto
+      .createHash("sha256")
+      .update(refreshToken)
+      .digest("hex");
+
+    if (foundUser.refreshToken !== hashedToken) {
+      return res.status(403).json({ message: "Invalid refresh token" });
+    }
+
+    const newAccessToken = jwt.sign(
+      {
+        UserInfo: {
+          id: foundUser._id,
+          email: foundUser.email,
+          role: foundUser.role,
+          firstname: foundUser.firstname,
+          surname: foundUser.surname,
+          bloodType: foundUser.bloodType,
+        },
+      },
+      process.env.ACCESS_TOKEN_SECRET,
+      { expiresIn: "15m" },
+    );
+
+    res.json({ accessToken: newAccessToken });
+  } catch (err) {
+    next(err);
+  }
+};
+
 module.exports = {
   handleLogin,
   handleRefresh,
